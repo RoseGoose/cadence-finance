@@ -2,9 +2,13 @@
 
 **Cadence** is a local-first personal finance and paycheck-balancing desktop application. All data lives on your machine inside a local SQLite database with integer-cent financial accounting and zero cloud dependencies.
 
-## Quick Start on Your Computer
+## Native Windows Installer (No Node.js Needed)
 
-Requires **Node.js 22+** (`https://nodejs.org/`). Uses Node's built-in `node:sqlite`, so **no `npm install` is needed** to run the desktop app!
+Download **`Cadence-Finance-Setup-1.0.0-x64.exe`** (full installer wizard with Start Menu/Desktop shortcuts) or **`Cadence-Finance-Portable-1.0.0-x64.exe`** (zero-install standalone executable) from the **Releases** page and double-click to run.
+
+## Quick Start from Source (Windows / macOS / Linux)
+
+Requires **Node.js 22+** (`https://nodejs.org/`). Uses Node's built-in `node:sqlite`, so **no `npm install` is needed** to run from source!
 
 - **Windows:** Double-click `launch-windows.bat` (or run `npm start` in Terminal/PowerShell).
 - **macOS:** Double-click `launch-macos.command` (or run `npm start` in Terminal). If macOS asks on first run, right-click `launch-macos.command` → **Open**.

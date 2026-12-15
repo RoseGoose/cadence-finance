@@ -89,7 +89,7 @@ function createCadenceServer({
         if (!path.extname(fullPath)) {
           const idxPath = path.join(resolvedRendererDir, 'index.html');
           res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
-          fs.createReadStream(idxPath).pipe(res);
+          res.end(fs.readFileSync(idxPath));
           return;
         }
         res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
@@ -102,7 +102,7 @@ function createCadenceServer({
         'Content-Type': MIME_TYPES[ext] || 'application/octet-stream',
         'Cache-Control': 'no-cache'
       });
-      fs.createReadStream(fullPath).pipe(res);
+      res.end(fs.readFileSync(fullPath));
     } catch (err) {
       res.writeHead(500, { 'Content-Type': 'text/plain; charset=utf-8' });
       res.end(err.message || 'Internal Server Error');

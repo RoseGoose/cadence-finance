@@ -1,0 +1,112 @@
+name: Build Windows Native Installer
+
+on:
+  push:
+    branches:
+      - release-v1
+      - main
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: 'GitHub release tag to attach Windows binaries to'
+        required: false
+        default: 'v1.0.0'
+
+permissions:
+  contents: write
+
+jobs:
+  windows-installer:
+    name: Build & Smoke-Test Windows x64 Installer
+    runs-on: windows-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Install build dependencies
+        run: npm install
+
+      - name: Run unit & API test suite
+        run: npm test
+
+      - name: Build Windows NSIS Setup & Portable .exe
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+        run: npx electron-builder --win nsis portable --x64 --publish never
+
+      - name: Smoke-test packaged Windows binary (Electron + SQLite)
+        shell: pwsh
+        run: |
+          $smokeFile = Join-Path $env:RUNNER_TEMP "cadence-smoke.json"
+          $exePath = Resolve-Path ".\dist\win-unpacked\Cadence Finance.exe"
+          $proc = Start-Process -FilePath $exePath -ArgumentList "--smoke-test-out=$smokeFile" -Wait -PassThru
+          if (Test-Path $smokeFile) {
+            Get-Content $smokeFile
+          }
+          if ($proc.ExitCode -ne 0 -or -not (Test-Path $smokeFile)) {
+            throw "Packaged Electron smoke test failed with exit code $($proc.ExitCode)"
+          }
+          $res = Get-Content $smokeFile -Raw | ConvertFrom-Json
+          if (-not $res.ok) {
+            throw "Smoke test reported failure: $($res.error)"
+          }
+          Write-Host "Verified packaged Windows app: Electron=$($res.electron) Node=$($res.node) Title=$($res.title) Onboarding=$($res.onboarding)"
+
+      - name: Generate SHA-256 checksums
+        shell: pwsh
+        run: |
+          $items = Get-ChildItem .\dist\Cadence-Finance-*.exe | Sort-Object Name
+          $lines = foreach ($f in $items) {
+            $h = (Get-FileHash -Path $f.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
+            "$h  $($f.Name)"
+          }
+          Set-Content -Path .\dist\SHA256SUMS-windows.txt -Value $lines -Encoding utf8
+          Get-Content .\dist\SHA256SUMS-windows.txt
+
+      - name: Upload workflow build artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: cadence-finance-windows-x64
+          path: |
+            dist/Cadence-Finance-*.exe
+            dist/SHA256SUMS-windows.txt
+
+      - name: Attach Windows installers to GitHub Release
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          $tag = if ("${{ github.event.inputs.release_tag }}") {
+            "${{ github.event.inputs.release_tag }}"
+          } elseif ("${{ github.ref_type }}" -eq "tag") {
+            "${{ github.ref_name }}"
+          } else {
+            "v1.0.0"
+          }
+          $files = Get-ChildItem .\dist\Cadence-Finance-*.exe, .\dist\SHA256SUMS-windows.txt | ForEach-Object { $_.FullName }
+          gh release view $tag > $null 2>&1
+          if ($LASTEXITCODE -ne 0) {
+            gh release create $tag --target "${{ github.ref_name }}" --title "Cadence Finance $tag" --notes "Initial release"
+          }
+          gh release upload $tag @files --clobber
+          $notes = @(
+            "## Native Windows Desktop Downloads (No Node.js or Setup Required)",
+            "",
+            "- **Cadence-Finance-Setup-1.0.0-x64.exe** — Standard Windows Installer Wizard (adds Start Menu & Desktop shortcuts and clean Windows uninstaller).",
+            "- **Cadence-Finance-Portable-1.0.0-x64.exe** — Standalone single-file executable (run directly from any folder with zero installation).",
+            "- **SHA256SUMS-windows.txt** — SHA-256 checksums for the Windows binaries.",
+            "",
+            "> **Windows SmartScreen Note:** Because this personal build is not signed with a commercial Authenticode certificate, if Windows SmartScreen shows *'Windows protected your PC'*, click **More info** -> **Run anyway**.",
+            "",
+            "### macOS / Linux / Source Mode",
+            "Download **Source code (zip)** below (with Node.js 22+ installed) and run ``launch-macos.command`` or ``./launch-linux.sh``."
+          ) -join "`n"
+          gh release edit $tag --title "Cadence Finance v1.0.0 — Native Windows Installer (.exe)" --notes $notes

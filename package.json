@@ -1,6 +1,7 @@
 {
   "name": "cadence-finance",
   "version": "1.0.0",
+  "author": "RoseGoose",
   "description": "Cadence — Local-first personal finance & paycheck balancing desktop application with integer-cent SQLite ledger, CSV/OFX bank import, 90-day cashflow runway, and What-If simulator.",
   "main": "electron/main.cjs",
   "bin": {
@@ -9,7 +10,7 @@
   "scripts": {
     "start": "node --no-warnings bin/cadence-desktop.js",
     "server": "node --no-warnings src/main/server.js --port 4173",
-    "test": "node --no-warnings --test tests/*.test.js",
+    "test": "node --no-warnings --test",
     "electron": "electron .",
     "electron:build": "electron-builder"
   },
@@ -27,28 +28,62 @@
     "node": ">=22.0.0"
   },
   "devDependencies": {
-    "electron": "^33.2.0",
-    "electron-builder": "^25.1.8"
+    "electron": "^36.2.0",
+    "electron-builder": "^26.18.1"
   },
   "build": {
     "appId": "com.cadence.finance",
     "productName": "Cadence Finance",
+    "asar": true,
+    "asarUnpack": [
+      "samples/**/*"
+    ],
     "directories": {
-      "output": "dist"
+      "output": "dist",
+      "buildResources": "build"
     },
     "files": [
       "electron/**/*",
       "src/**/*",
       "samples/**/*",
+      "build/**/*",
       "package.json"
     ],
+    "win": {
+      "icon": "build/icon.ico",
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        },
+        {
+          "target": "portable",
+          "arch": [
+            "x64"
+          ]
+        }
+      ]
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "Cadence Finance",
+      "artifactName": "Cadence-Finance-Setup-${version}-${arch}.${ext}"
+    },
+    "portable": {
+      "artifactName": "Cadence-Finance-Portable-${version}-${arch}.${ext}"
+    },
     "mac": {
+      "icon": "build/icon.png",
       "category": "public.app-category.finance"
     },
-    "win": {
-      "target": "nsis"
-    },
     "linux": {
+      "icon": "build/icon.png",
       "target": [
         "AppImage",
         "deb"
