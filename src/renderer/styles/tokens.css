@@ -1,0 +1,92 @@
+:root {
+  /* Light Theme — Warm Alabaster & Forest Emerald Editorial Palette */
+  --bg: hsl(40, 22%, 97%);
+  --surface: #ffffff;
+  --surface-subtle: hsl(38, 18%, 94%);
+  --surface-hover: hsl(38, 16%, 91%);
+  --sidebar-bg: hsl(40, 20%, 95%);
+
+  --text-primary: hsl(215, 28%, 13%);
+  --text-secondary: hsl(215, 14%, 38%);
+  --text-muted: hsl(215, 12%, 52%);
+
+  --border: hsl(36, 16%, 87%);
+  --border-strong: hsl(36, 14%, 78%);
+
+  --accent: hsl(160, 68%, 26%);
+  --accent-hover: hsl(160, 72%, 21%);
+  --accent-soft: hsl(158, 42%, 93%);
+  --accent-text: #ffffff;
+
+  --info: hsl(204, 70%, 34%);
+  --info-soft: hsl(204, 65%, 94%);
+
+  --warning: hsl(34, 86%, 36%);
+  --warning-soft: hsl(36, 92%, 93%);
+
+  --danger: hsl(4, 68%, 46%);
+  --danger-hover: hsl(4, 72%, 38%);
+  --danger-soft: hsl(4, 78%, 95%);
+
+  --chart-baseline: hsl(160, 68%, 26%);
+  --chart-baseline-fill: hsla(160, 68%, 26%, 0.12);
+  --chart-whatif: hsl(204, 75%, 42%);
+  --chart-buffer: hsl(34, 86%, 44%);
+  --chart-grid: hsl(36, 14%, 90%);
+
+  --shadow-sm: 0 1px 2px rgba(17, 24, 39, 0.04);
+  --shadow-md: 0 8px 24px rgba(17, 24, 39, 0.08), 0 1px 3px rgba(17, 24, 39, 0.04);
+  --shadow-lg: 0 20px 48px rgba(17, 24, 39, 0.16), 0 4px 12px rgba(17, 24, 39, 0.08);
+
+  --radius-sm: 6px;
+  --radius-md: 10px;
+  --radius-lg: 14px;
+  --radius-pill: 999px;
+
+  --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", "Liberation Sans", "Noto Sans", sans-serif;
+  --font-mono: "SF Mono", "DejaVu Sans Mono", "Liberation Mono", "Consolas", monospace;
+
+  --sidebar-width: 248px;
+  --topbar-height: 58px;
+}
+
+[data-theme="dark"] {
+  /* Dark Theme — Deep Obsidian Slate & Bright Sage Emerald (Zero Purple) */
+  --bg: hsl(214, 20%, 9%);
+  --surface: hsl(214, 18%, 13%);
+  --surface-subtle: hsl(214, 17%, 17%);
+  --surface-hover: hsl(214, 16%, 21%);
+  --sidebar-bg: hsl(214, 21%, 11%);
+
+  --text-primary: hsl(38, 22%, 94%);
+  --text-secondary: hsl(214, 14%, 72%);
+  --text-muted: hsl(214, 12%, 56%);
+
+  --border: hsl(214, 15%, 22%);
+  --border-strong: hsl(214, 14%, 32%);
+
+  --accent: hsl(158, 56%, 45%);
+  --accent-hover: hsl(158, 60%, 38%);
+  --accent-soft: hsla(158, 56%, 45%, 0.14);
+  --accent-text: hsl(214, 25%, 9%);
+
+  --info: hsl(198, 72%, 58%);
+  --info-soft: hsla(198, 72%, 58%, 0.14);
+
+  --warning: hsl(36, 86%, 56%);
+  --warning-soft: hsla(36, 86%, 56%, 0.14);
+
+  --danger: hsl(4, 76%, 60%);
+  --danger-hover: hsl(4, 78%, 52%);
+  --danger-soft: hsla(4, 76%, 60%, 0.14);
+
+  --chart-baseline: hsl(158, 56%, 48%);
+  --chart-baseline-fill: hsla(158, 56%, 48%, 0.15);
+  --chart-whatif: hsl(198, 78%, 60%);
+  --chart-buffer: hsl(36, 86%, 58%);
+  --chart-grid: hsl(214, 15%, 20%);
+
+  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.25);
+  --shadow-md: 0 8px 24px rgba(0, 0, 0, 0.38);
+  --shadow-lg: 0 20px 52px rgba(0, 0, 0, 0.56);
+}

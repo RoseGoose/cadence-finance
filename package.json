@@ -1,0 +1,59 @@
+{
+  "name": "cadence-finance",
+  "version": "1.0.0",
+  "description": "Cadence — Local-first personal finance & paycheck balancing desktop application with integer-cent SQLite ledger, CSV/OFX bank import, 90-day cashflow runway, and What-If simulator.",
+  "main": "electron/main.cjs",
+  "bin": {
+    "cadence": "./bin/cadence-desktop.js"
+  },
+  "scripts": {
+    "start": "node --no-warnings bin/cadence-desktop.js",
+    "server": "node --no-warnings src/main/server.js --port 4173",
+    "test": "node --no-warnings --test tests/*.test.js",
+    "electron": "electron .",
+    "electron:build": "electron-builder"
+  },
+  "keywords": [
+    "personal-finance",
+    "paycheck-budget",
+    "local-first",
+    "sqlite",
+    "desktop-app",
+    "ofx",
+    "csv-import"
+  ],
+  "license": "MIT",
+  "engines": {
+    "node": ">=22.0.0"
+  },
+  "devDependencies": {
+    "electron": "^33.2.0",
+    "electron-builder": "^25.1.8"
+  },
+  "build": {
+    "appId": "com.cadence.finance",
+    "productName": "Cadence Finance",
+    "directories": {
+      "output": "dist"
+    },
+    "files": [
+      "electron/**/*",
+      "src/**/*",
+      "samples/**/*",
+      "package.json"
+    ],
+    "mac": {
+      "category": "public.app-category.finance"
+    },
+    "win": {
+      "target": "nsis"
+    },
+    "linux": {
+      "target": [
+        "AppImage",
+        "deb"
+      ],
+      "category": "Office"
+    }
+  }
+}

@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Cadence — Local Personal Finance &amp; Paycheck Balancer</title>
+  <meta name="description" content="Local-first SQLite desktop finance application for paycheck balancing, one-time and recurring costs, bank CSV/OFX imports, and 90-day cashflow forecasting." />
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23157054' stroke-width='2.4'%3E%3Cpath d='M4 17l5-5 4 4 7-9'/%3E%3Cpath d='M16 7h4v4'/%3E%3C/svg%3E" />
+  <link rel="stylesheet" href="./styles/tokens.css" />
+  <link rel="stylesheet" href="./styles/layout.css" />
+  <link rel="stylesheet" href="./styles/components.css" />
+</head>
+<body>
+  <div id="app-root"></div>
+
+  <div id="modal-backdrop" class="modal-backdrop" hidden role="dialog" aria-modal="true" aria-labelledby="modal-title">
+    <div class="modal-card" id="modal-card">
+      <div class="modal-header">
+        <h2 id="modal-title">Modal</h2>
+        <button type="button" class="btn btn-ghost btn-sm" id="btn-modal-close" aria-label="Close dialog">✕</button>
+      </div>
+      <div id="modal-body"></div>
+    </div>
+  </div>
+
+  <div id="cmd-backdrop" class="modal-backdrop" hidden role="dialog" aria-modal="true" aria-label="Command palette">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h2>Quick Jump &amp; Actions</h2>
+        <button type="button" class="btn btn-ghost btn-sm" id="btn-cmd-close" aria-label="Close command palette">✕</button>
+      </div>
+      <div class="field">
+        <label for="cmd-search" class="sr-only">Search commands</label>
+        <input id="cmd-search" class="input" type="text" placeholder="Type a view or action (e.g. Import, Add Cost, What-If)..." autocomplete="off" />
+      </div>
+      <div id="cmd-list" class="cmd-list"></div>
+    </div>
+  </div>
+
+  <div id="toast-region" class="toast-region" aria-live="polite"></div>
+
+  <script src="./js/api-client.js"></script>
+  <script src="./js/charts.js"></script>
+  <script src="./js/app.js"></script>
+</body>
+</html>

@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Cadence Finance
+Comment=Local-first paycheck balancer, recurring cost tracker, and cashflow forecaster
+Exec=bash -c 'cd "$(dirname "%k")" && ./launch-linux.sh'
+Terminal=false
+Categories=Office;Finance;
+StartupWMClass=CadenceFinance
