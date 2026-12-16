@@ -89,6 +89,9 @@
         "deb"
       ],
       "category": "Office"
+    },
+    "appImage": {
+      "artifactName": "Cadence-Finance-${version}-${arch}.${ext}"
     }
   }
 }

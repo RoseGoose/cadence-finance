@@ -98,15 +98,20 @@ jobs:
           }
           gh release upload $tag @files --clobber
           $notes = @(
-            "## Native Windows Desktop Downloads (No Node.js or Setup Required)",
+            "## Native Desktop Downloads (No Node.js or Setup Required)",
             "",
+            "### Windows (x64)",
             "- **Cadence-Finance-Setup-1.0.0-x64.exe** — Standard Windows Installer Wizard (adds Start Menu & Desktop shortcuts and clean Windows uninstaller).",
             "- **Cadence-Finance-Portable-1.0.0-x64.exe** — Standalone single-file executable (run directly from any folder with zero installation).",
             "- **SHA256SUMS-windows.txt** — SHA-256 checksums for the Windows binaries.",
             "",
             "> **Windows SmartScreen Note:** Because this personal build is not signed with a commercial Authenticode certificate, if Windows SmartScreen shows *'Windows protected your PC'*, click **More info** -> **Run anyway**.",
             "",
-            "### macOS / Linux / Source Mode",
+            "### Linux / Arch / CachyOS (x86_64 AppImage)",
+            "- **Cadence-Finance-1.0.0-x86_64.AppImage** — Standalone Linux AppImage (`chmod +x Cadence-Finance-1.0.0-x86_64.AppImage && ./Cadence-Finance-1.0.0-x86_64.AppImage`).",
+            "- **SHA256SUMS-linux.txt** — SHA-256 checksum for the Linux AppImage.",
+            "",
+            "### macOS / Source Mode",
             "Download **Source code (zip)** below (with Node.js 22+ installed) and run ``launch-macos.command`` or ``./launch-linux.sh``."
           ) -join "`n"
-          gh release edit $tag --title "Cadence Finance v1.0.0 — Native Windows Installer (.exe)" --notes $notes
+          gh release edit $tag --title "Cadence Finance v1.0.0 — Windows (.exe) & Linux (AppImage)" --notes $notes

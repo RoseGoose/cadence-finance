@@ -1,0 +1,81 @@
+name: Build Linux AppImage
+
+on:
+  push:
+    branches:
+      - release-v1
+      - main
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: 'GitHub release tag to attach Linux AppImage to'
+        required: false
+        default: 'v1.0.0'
+
+permissions:
+  contents: write
+
+jobs:
+  linux-appimage:
+    name: Build & Smoke-Test Linux x64 AppImage
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Install build dependencies
+        run: npm install
+
+      - name: Run unit & API test suite
+        run: npm test
+
+      - name: Build Linux AppImage (x64)
+        run: npx electron-builder --linux AppImage --x64 --publish never
+
+      - name: Smoke-test packaged Linux binary (Electron + SQLite)
+        run: |
+          SMOKE_FILE="${RUNNER_TEMP}/cadence-smoke-linux.json"
+          BIN_PATH="$(find ./dist/linux-unpacked -maxdepth 1 -type f -executable | head -n 1)"
+          echo "Testing binary: ${BIN_PATH}"
+          xvfb-run -a "${BIN_PATH}" --no-sandbox "--smoke-test-out=${SMOKE_FILE}"
+          cat "${SMOKE_FILE}"
+          node -e 'const fs=require("fs"); const r=JSON.parse(fs.readFileSync(process.argv[1],"utf8")); if(!r.ok) process.exit(1); console.log("Verified packaged Linux app:", r.electron, r.node, r.title);' "${SMOKE_FILE}"
+
+      - name: Generate SHA-256 checksums
+        run: |
+          cd dist
+          sha256sum Cadence-Finance-*.AppImage > SHA256SUMS-linux.txt
+          cat SHA256SUMS-linux.txt
+
+      - name: Upload workflow build artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: cadence-finance-linux-x64
+          path: |
+            dist/Cadence-Finance-*.AppImage
+            dist/SHA256SUMS-linux.txt
+
+      - name: Attach Linux AppImage to GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          TAG="${{ github.event.inputs.release_tag }}"
+          if [ -z "${TAG}" ]; then
+            if [ "${{ github.ref_type }}" = "tag" ]; then
+              TAG="${{ github.ref_name }}"
+            else
+              TAG="v1.0.0"
+            fi
+          fi
+          if ! gh release view "${TAG}" >/dev/null 2>&1; then
+            gh release create "${TAG}" --target "${{ github.ref_name }}" --title "Cadence Finance ${TAG}" --notes "Initial release"
+          fi
+          gh release upload "${TAG}" dist/Cadence-Finance-*.AppImage dist/SHA256SUMS-linux.txt --clobber
