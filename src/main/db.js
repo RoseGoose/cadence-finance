@@ -11,9 +11,11 @@ const {
   addDaysISO,
   nextWeekdayISO,
   getNextOccurrenceAfter,
+  occurrencesPerYear,
   VALID_FREQUENCIES,
   VALID_INTERVAL_UNITS
 } = require('../core/frequencies');
+const { computeDebtPayoffPlan } = require('../core/debt');
 const { buildFinancialSnapshot } = require('../core/forecast');
 const {
   DEFAULT_CATEGORY_RULES,
@@ -124,7 +126,25 @@ class CadenceDB {
       );
     `);
 
+    this._migrateCostsDebtColumns();
     this._seedDefaults();
+  }
+
+  _migrateCostsDebtColumns() {
+    const cols = plainRows(this.db.prepare('PRAGMA table_info(costs)').all());
+    const colNames = new Set(cols.map((c) => c.name));
+    const additions = [
+      ['is_debt', 'INTEGER NOT NULL DEFAULT 0'],
+      ['debt_balance_cents', 'INTEGER'],
+      ['debt_original_cents', 'INTEGER'],
+      ['debt_apr_bps', 'INTEGER NOT NULL DEFAULT 0'],
+      ['debt_target_date', 'TEXT']
+    ];
+    for (const [name, def] of additions) {
+      if (!colNames.has(name)) {
+        this.db.exec(`ALTER TABLE costs ADD COLUMN ${name} ${def};`);
+      }
+    }
   }
 
   _seedDefaults() {
@@ -422,13 +442,18 @@ class CadenceDB {
   _normalizeCostInput(data) {
     const name = String(data.name || '').trim();
     if (!name) throw new Error('Cost name is required');
-    const amount_cents = Number.parseInt(data.amount_cents, 10);
-    if (!Number.isFinite(amount_cents) || amount_cents <= 0) {
-      throw new Error('Cost amount must be greater than $0.00');
-    }
 
-    let cost_type = data.cost_type === 'once' || data.frequency === 'once' ? 'once' : 'recurring';
+    const is_debt = data.is_debt === 1 || data.is_debt === true ? 1 : 0;
+
+    let cost_type = is_debt
+      ? 'recurring'
+      : data.cost_type === 'once' || data.frequency === 'once'
+        ? 'once'
+        : 'recurring';
     let frequency = cost_type === 'once' ? 'once' : data.frequency || 'monthly';
+    if (is_debt && frequency === 'once') {
+      frequency = 'monthly';
+    }
     if (!VALID_FREQUENCIES.has(frequency)) {
       throw new Error(`Invalid frequency: ${frequency}`);
     }
@@ -437,12 +462,53 @@ class CadenceDB {
     const interval_count = Math.max(1, Number.parseInt(data.interval_count, 10) || 1);
     const interval_unit = VALID_INTERVAL_UNITS.has(data.interval_unit) ? data.interval_unit : 'months';
     const due_date = isValidISODate(data.due_date) ? data.due_date : todayISO();
-    const end_date = data.end_date && isValidISODate(data.end_date) ? data.end_date : null;
-    const category = String(data.category || 'General').trim() || 'General';
+    const end_date = !is_debt && data.end_date && isValidISODate(data.end_date) ? data.end_date : null;
+    const category = String(data.category || (is_debt ? 'Debt' : 'General')).trim() || 'General';
     const is_essential = data.is_essential === 0 || data.is_essential === false ? 0 : 1;
     const paid = data.paid ? 1 : 0;
     const active = data.active === 0 || data.active === false ? 0 : 1;
     const notes = String(data.notes || '');
+
+    let debt_balance_cents = null;
+    let debt_original_cents = null;
+    let debt_apr_bps = 0;
+    let debt_target_date = null;
+    let amount_cents = Number.parseInt(data.amount_cents, 10);
+
+    if (is_debt) {
+      debt_balance_cents = Number.parseInt(data.debt_balance_cents, 10);
+      if (!Number.isFinite(debt_balance_cents) || debt_balance_cents < 0) {
+        throw new Error('Debt balance owed must be $0.00 or greater');
+      }
+      if (debt_balance_cents === 0 && !paid) {
+        throw new Error('Debt balance owed must be greater than $0.00');
+      }
+      const parsedOrig = Number.parseInt(data.debt_original_cents, 10);
+      debt_original_cents =
+        Number.isFinite(parsedOrig) && parsedOrig > 0
+          ? Math.max(parsedOrig, debt_balance_cents)
+          : debt_balance_cents;
+      debt_apr_bps = Math.max(0, Number.parseInt(data.debt_apr_bps ?? 0, 10) || 0);
+      debt_target_date =
+        data.debt_target_date && isValidISODate(data.debt_target_date) ? data.debt_target_date : null;
+
+      if ((!Number.isFinite(amount_cents) || amount_cents <= 0) && debt_balance_cents > 0 && debt_target_date) {
+        const plan = computeDebtPayoffPlan({
+          balanceCents: debt_balance_cents,
+          aprBps: debt_apr_bps,
+          frequency,
+          intervalCount: interval_count,
+          intervalUnit: interval_unit,
+          firstPaymentDate: due_date,
+          targetDate: debt_target_date
+        });
+        amount_cents = plan.paymentCents;
+      }
+    }
+
+    if (!Number.isFinite(amount_cents) || amount_cents <= 0) {
+      throw new Error('Cost amount must be greater than $0.00');
+    }
 
     return {
       name,
@@ -457,7 +523,12 @@ class CadenceDB {
       is_essential,
       paid,
       active,
-      notes
+      notes,
+      is_debt,
+      debt_balance_cents,
+      debt_original_cents,
+      debt_apr_bps,
+      debt_target_date
     };
   }
 
@@ -465,8 +536,12 @@ class CadenceDB {
     const c = this._normalizeCostInput(data);
     const res = this.db
       .prepare(`
-        INSERT INTO costs (name, amount_cents, cost_type, frequency, interval_count, interval_unit, due_date, end_date, category, is_essential, paid, active, notes)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        INSERT INTO costs (
+          name, amount_cents, cost_type, frequency, interval_count, interval_unit,
+          due_date, end_date, category, is_essential, paid, active, notes,
+          is_debt, debt_balance_cents, debt_original_cents, debt_apr_bps, debt_target_date
+        )
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
       `)
       .run(
         c.name,
@@ -481,7 +556,12 @@ class CadenceDB {
         c.is_essential,
         c.paid,
         c.active,
-        c.notes
+        c.notes,
+        c.is_debt,
+        c.debt_balance_cents,
+        c.debt_original_cents,
+        c.debt_apr_bps,
+        c.debt_target_date
       );
     return plainRow(this.db.prepare('SELECT * FROM costs WHERE id = ?').get(Number(res.lastInsertRowid)));
   }
@@ -495,7 +575,8 @@ class CadenceDB {
       .prepare(`
         UPDATE costs
         SET name = ?, amount_cents = ?, cost_type = ?, frequency = ?, interval_count = ?, interval_unit = ?,
-            due_date = ?, end_date = ?, category = ?, is_essential = ?, paid = ?, active = ?, notes = ?
+            due_date = ?, end_date = ?, category = ?, is_essential = ?, paid = ?, active = ?, notes = ?,
+            is_debt = ?, debt_balance_cents = ?, debt_original_cents = ?, debt_apr_bps = ?, debt_target_date = ?
         WHERE id = ?
       `)
       .run(
@@ -512,6 +593,11 @@ class CadenceDB {
         c.paid,
         c.active,
         c.notes,
+        c.is_debt,
+        c.debt_balance_cents,
+        c.debt_original_cents,
+        c.debt_apr_bps,
+        c.debt_target_date,
         rowId
       );
     return plainRow(this.db.prepare('SELECT * FROM costs WHERE id = ?').get(rowId));
@@ -537,6 +623,26 @@ class CadenceDB {
         .update(`bill_paid|${cost.id}|${postedDate}|${Date.now()}|${Math.random()}`)
         .digest('hex');
 
+      let paymentCents = Math.abs(cost.amount_cents);
+      let newDebtBalance = null;
+      let txNotes = `Paid from scheduled ${cost.cost_type} cost`;
+
+      if (cost.is_debt === 1) {
+        const curDebtBal = Math.max(0, Number.parseInt(cost.debt_balance_cents ?? 0, 10) || 0);
+        const apr = Math.max(0, Number.parseInt(cost.debt_apr_bps ?? 0, 10) || 0);
+        const periodsPerYear =
+          occurrencesPerYear(cost.frequency, cost.interval_count, cost.interval_unit) || 12;
+        const periodicRate = apr > 0 ? (apr / 10000) / periodsPerYear : 0;
+        const interestCents = periodicRate > 0 ? Math.round(curDebtBal * periodicRate) : 0;
+        const dueWithInterest = curDebtBal + interestCents;
+        paymentCents = curDebtBal > 0 ? Math.min(Math.abs(cost.amount_cents), dueWithInterest) : Math.abs(cost.amount_cents);
+        newDebtBalance = Math.max(0, dueWithInterest - paymentCents);
+        txNotes =
+          newDebtBalance === 0
+            ? 'Final debt payoff payment'
+            : `Debt payment (remaining balance: $${(newDebtBalance / 100).toFixed(2)})`;
+      }
+
       this.db
         .prepare(`
           INSERT INTO transactions (posted_date, description, amount_cents, category, source, import_hash, notes)
@@ -545,17 +651,37 @@ class CadenceDB {
         .run(
           postedDate,
           cost.name,
-          -Math.abs(cost.amount_cents),
+          -paymentCents,
           cost.category || 'General',
           uniqueHash,
-          `Paid from scheduled ${cost.cost_type} cost`
+          txNotes
         );
 
       // Deduct from checking starting balance so cashflow stays synchronized
       const curBal = Number.parseInt(this.getSetting('starting_balance_cents') || '0', 10) || 0;
-      this.setSetting('starting_balance_cents', String(curBal - Math.abs(cost.amount_cents)));
+      this.setSetting('starting_balance_cents', String(curBal - paymentCents));
 
-      if (cost.cost_type === 'once' || cost.frequency === 'once') {
+      if (cost.is_debt === 1) {
+        if (newDebtBalance <= 0) {
+          this.db
+            .prepare('UPDATE costs SET debt_balance_cents = 0, paid = 1, active = 0 WHERE id = ?')
+            .run(rowId);
+        } else {
+          const nextDue = getNextOccurrenceAfter(
+            { ...cost, anchor_date: cost.due_date },
+            cost.due_date >= postedDate ? cost.due_date : postedDate
+          );
+          if (nextDue) {
+            this.db
+              .prepare('UPDATE costs SET debt_balance_cents = ?, due_date = ? WHERE id = ?')
+              .run(newDebtBalance, nextDue, rowId);
+          } else {
+            this.db
+              .prepare('UPDATE costs SET debt_balance_cents = ? WHERE id = ?')
+              .run(newDebtBalance, rowId);
+          }
+        }
+      } else if (cost.cost_type === 'once' || cost.frequency === 'once') {
         this.db.prepare('UPDATE costs SET paid = 1 WHERE id = ?').run(rowId);
       } else {
         const nextDue = getNextOccurrenceAfter(
@@ -860,11 +986,34 @@ class CadenceDB {
       }
 
       const insCost = this.db.prepare(`
-        INSERT INTO costs (name, amount_cents, cost_type, frequency, interval_count, interval_unit, due_date, end_date, category, is_essential, paid, active, notes)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        INSERT INTO costs (
+          name, amount_cents, cost_type, frequency, interval_count, interval_unit,
+          due_date, end_date, category, is_essential, paid, active, notes,
+          is_debt, debt_balance_cents, debt_original_cents, debt_apr_bps, debt_target_date
+        )
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
       `);
       for (const c of payload.costs || []) {
-        insCost.run(c.name, c.amount_cents, c.cost_type, c.frequency, c.interval_count || 1, c.interval_unit || 'months', c.due_date, c.end_date || null, c.category || 'General', c.is_essential ? 1 : 0, c.paid ? 1 : 0, c.active === 0 ? 0 : 1, c.notes || '');
+        insCost.run(
+          c.name,
+          c.amount_cents,
+          c.cost_type,
+          c.frequency,
+          c.interval_count || 1,
+          c.interval_unit || 'months',
+          c.due_date,
+          c.end_date || null,
+          c.category || 'General',
+          c.is_essential ? 1 : 0,
+          c.paid ? 1 : 0,
+          c.active === 0 ? 0 : 1,
+          c.notes || '',
+          c.is_debt ? 1 : 0,
+          c.debt_balance_cents ?? null,
+          c.debt_original_cents ?? null,
+          c.debt_apr_bps ?? 0,
+          c.debt_target_date || null
+        );
       }
 
       const insTx = this.db.prepare(`

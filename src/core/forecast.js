@@ -13,6 +13,10 @@ const {
   getCurrentPayPeriod,
   detectBonusPaycheckMonths
 } = require('./frequencies');
+const {
+  simulateDebtOccurrencesInRange,
+  estimateDebtPayoffSummary
+} = require('./debt');
 
 const HOUSING_KEYWORDS = ['rent', 'mortgage', 'hoa', 'housing', 'lease'];
 
@@ -123,8 +127,33 @@ function buildCoreSnapshot({ settings, incomes, costs, goals, today }) {
       }
     }
 
+    let debtInfo = {};
+    if (c.is_debt === 1) {
+      const remainingCents = Math.max(0, Number.parseInt(c.debt_balance_cents ?? 0, 10) || 0);
+      const originalCents = Math.max(
+        remainingCents,
+        Number.parseInt(c.debt_original_cents ?? remainingCents, 10) || remainingCents
+      );
+      const paidCents = Math.max(0, originalCents - remainingCents);
+      const progressPct =
+        originalCents > 0 ? Math.min(100, Math.round((paidCents / originalCents) * 100)) : 100;
+      const est = estimateDebtPayoffSummary(c, today);
+      debtInfo = {
+        isDebt: true,
+        debtRemainingCents: remainingCents,
+        debtOriginalCents: originalCents,
+        debtPaidCents: paidCents,
+        debtProgressPct: progressPct,
+        debtAprBps: Math.max(0, Number.parseInt(c.debt_apr_bps ?? 0, 10) || 0),
+        debtTargetDate: c.debt_target_date || null,
+        paymentsRemaining: est.paymentsRemaining,
+        estimatedPayoffDate: est.estimatedPayoffDate
+      };
+    }
+
     return {
       ...c,
+      ...debtInfo,
       perPaycheckCents,
       monthlyEquivalentCents,
       annualEquivalentCents,
@@ -186,11 +215,10 @@ function buildCoreSnapshot({ settings, incomes, costs, goals, today }) {
   }
 
   for (const c of activeCosts) {
-    const occs = generateOccurrences(
-      { ...c, anchor_date: c.due_date },
-      today,
-      endDateISO
-    );
+    const occs =
+      c.is_debt === 1
+        ? simulateDebtOccurrencesInRange(c, today, endDateISO)
+        : generateOccurrences({ ...c, anchor_date: c.due_date }, today, endDateISO);
     for (const occ of occs) {
       addEvent(occ.date, {
         type: 'cost',
@@ -198,6 +226,7 @@ function buildCoreSnapshot({ settings, incomes, costs, goals, today }) {
         name: c.name,
         category: c.category,
         costType: c.cost_type,
+        isDebt: c.is_debt === 1,
         isEssential: c.is_essential !== 0,
         amountCents: occ.amount_cents,
         frequency: c.frequency
@@ -258,6 +287,15 @@ function buildCoreSnapshot({ settings, incomes, costs, goals, today }) {
   // Bonus paycheck months
   const bonusMonths = detectBonusPaycheckMonths(primaryIncome, today, 12);
 
+  const activeDebts = enrichedCosts.filter((c) => c.isDebt);
+  const debtTotalRemainingCents = activeDebts.reduce((s, d) => s + (d.debtRemainingCents || 0), 0);
+  const debtTotalOriginalCents = activeDebts.reduce((s, d) => s + (d.debtOriginalCents || 0), 0);
+  const debtTotalPaidCents = Math.max(0, debtTotalOriginalCents - debtTotalRemainingCents);
+  const debtOverallProgressPct =
+    debtTotalOriginalCents > 0
+      ? Math.min(100, Math.round((debtTotalPaidCents / debtTotalOriginalCents) * 100))
+      : 0;
+
   return {
     today,
     payPeriod,
@@ -297,6 +335,29 @@ function buildCoreSnapshot({ settings, incomes, costs, goals, today }) {
       monthlyCents: subscriptionMonthlyCents,
       annualCents: subscriptionMonthlyCents * 12
     },
+    debtSummary: {
+      count: activeDebts.length,
+      totalRemainingCents: debtTotalRemainingCents,
+      totalOriginalCents: debtTotalOriginalCents,
+      totalPaidCents: debtTotalPaidCents,
+      overallProgressPct: debtOverallProgressPct,
+      debts: activeDebts.map((d) => ({
+        id: d.id,
+        name: d.name,
+        category: d.category,
+        amountCents: d.amount_cents,
+        remainingCents: d.debtRemainingCents,
+        originalCents: d.debtOriginalCents,
+        paidCents: d.debtPaidCents,
+        progressPct: d.debtProgressPct,
+        aprBps: d.debtAprBps,
+        targetDate: d.debtTargetDate,
+        estimatedPayoffDate: d.estimatedPayoffDate,
+        paymentsRemaining: d.paymentsRemaining,
+        frequencyLabel: d.frequencyLabel,
+        dueDate: d.due_date
+      }))
+    },
     runwaySummary: {
       startingBalanceCents: startBalanceCents,
       endingBalance90dCents: runningBalance,
@@ -314,7 +375,8 @@ function buildCoreSnapshot({ settings, incomes, costs, goals, today }) {
     counts: {
       activeIncomes: activeIncomes.length,
       recurringCosts: recurringCostCount,
-      oneTimeUnpaidCosts: oneTimeUnpaidCount
+      oneTimeUnpaidCosts: oneTimeUnpaidCount,
+      activeDebts: activeDebts.length
     }
   };
 }

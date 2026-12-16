@@ -160,6 +160,7 @@
     updateCost: (id, body) => request(`./api/costs/${id}`, { method: 'PUT', body }),
     markCostPaid: (id, paid_date) => request(`./api/costs/${id}/pay`, { method: 'POST', body: { paid_date } }),
     deleteCost: (id) => request(`./api/costs/${id}`, { method: 'DELETE' }),
+    previewDebtPlan: (body) => request('./api/debts/preview', { method: 'POST', body }),
     createTransaction: (body) => request('./api/transactions', { method: 'POST', body }),
     updateTransaction: (id, body) => request(`./api/transactions/${id}`, { method: 'PUT', body }),
     deleteTransaction: (id) => request(`./api/transactions/${id}`, { method: 'DELETE' }),

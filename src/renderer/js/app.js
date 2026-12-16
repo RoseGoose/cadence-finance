@@ -498,6 +498,7 @@
           ${STARTER_CHIPS.map(
             (chip, idx) => `<button type="button" class="chip-btn" data-starter-chip="${idx}">${escapeHtml(chip.label)}</button>`
           ).join('')}
+          <button type="button" class="chip-btn" id="btn-onboard-debt-plan" style="border-color:var(--accent);color:var(--accent);">+ Debt Payoff Plan</button>
         </div>
 
         <form id="form-onboard-cost" style="display:flex;flex-direction:column;gap:14px;">
@@ -698,6 +699,11 @@
         render();
       };
     });
+
+    const debtChipBtn = document.getElementById('btn-onboard-debt-plan');
+    if (debtChipBtn) {
+      debtChipBtn.onclick = () => openCostModal(null, { initialType: 'debt' });
+    }
 
     const nameEl = document.getElementById('onboard-cost-name');
     const amtEl = document.getElementById('onboard-cost-amount');
@@ -1104,6 +1110,23 @@
                 </div>
                 <button type="button" class="btn btn-sm" id="btn-overview-to-import">Import Bank CSV</button>
               </div>
+              ${
+                snap.debtSummary && snap.debtSummary.count > 0
+                  ? `<div class="callout" style="flex-direction:column;align-items:stretch;gap:8px;">
+                       <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
+                         <strong>Debt Payoff Progress (${snap.debtSummary.count})</strong>
+                         <span class="num" style="font-weight:700;">${fmt(snap.debtSummary.totalRemainingCents)} left</span>
+                       </div>
+                       <div class="split-bar" style="height:8px;margin:0;">
+                         <div class="split-seg-needs" style="width:${snap.debtSummary.overallProgressPct}%"></div>
+                       </div>
+                       <div style="display:flex;justify-content:space-between;align-items:center;font-size:12px;color:var(--text-secondary);">
+                         <span>${snap.debtSummary.overallProgressPct}% paid off (${fmt(snap.debtSummary.totalPaidCents)} of ${fmt(snap.debtSummary.totalOriginalCents)})</span>
+                         <button type="button" class="btn btn-ghost btn-sm" id="btn-overview-to-debts">View Plans →</button>
+                       </div>
+                     </div>`
+                  : ''
+              }
             </div>
           </section>
         </div>
@@ -1126,6 +1149,14 @@
       appState.activeView = 'import';
       render();
     };
+    const toDebtsBtn = document.getElementById('btn-overview-to-debts');
+    if (toDebtsBtn) {
+      toDebtsBtn.onclick = () => {
+        appState.costFilter = 'debt';
+        appState.activeView = 'costs';
+        render();
+      };
+    }
     container.querySelectorAll('[data-mark-paid-id]').forEach((btn) => {
       btn.onclick = async () => {
         try {
@@ -1361,11 +1392,13 @@
   function renderCostsView(container, st) {
     const snap = st.snapshot;
     const allCosts = snap.enrichedCosts || [];
+    const debtSummary = snap.debtSummary || { count: 0, debts: [] };
     const search = appState.costSearch.trim().toLowerCase();
 
     const filtered = allCosts.filter((c) => {
       if (appState.costFilter === 'recurring' && c.cost_type !== 'recurring') return false;
       if (appState.costFilter === 'once' && c.cost_type !== 'once') return false;
+      if (appState.costFilter === 'debt' && !c.isDebt) return false;
       if (appState.costFilter === 'essential' && c.is_essential === 0) return false;
       if (appState.costFilter === 'flexible' && c.is_essential !== 0) return false;
       if (search && !`${c.name} ${c.category} ${c.frequencyLabel}`.toLowerCase().includes(search)) {
@@ -1378,6 +1411,7 @@
       { id: 'all', label: `All (${allCosts.length})` },
       { id: 'recurring', label: 'Recurring' },
       { id: 'once', label: 'One-Time' },
+      { id: 'debt', label: `Debt Payoff (${debtSummary.count})` },
       { id: 'essential', label: 'Essential' },
       { id: 'flexible', label: 'Flexible' }
     ];
@@ -1388,8 +1422,49 @@
           <strong>Subscription &amp; Recurring Audit:</strong>
           <span>${snap.subscriptionAudit.count} recurring non-housing/flexible charges = <strong class="num">${fmt(snap.subscriptionAudit.monthlyCents)}/mo</strong> (${fmt(snap.subscriptionAudit.annualCents)}/yr). Total reserve across all recurring bills: <strong class="num">${fmt(snap.balancing.recurringReservePerPaycheckCents)}/paycheck</strong>.</span>
         </div>
-        <button type="button" class="btn btn-primary btn-sm" id="btn-costs-add">+ Add Cost</button>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;">
+          <button type="button" class="btn btn-sm" id="btn-costs-add-debt">+ Debt Payoff Plan</button>
+          <button type="button" class="btn btn-primary btn-sm" id="btn-costs-add">+ Add Cost</button>
+        </div>
       </div>
+
+      ${
+        debtSummary.count > 0
+          ? `<section class="panel" style="margin-bottom:18px;">
+               <div class="panel-header" style="margin-bottom:12px;">
+                 <div>
+                   <h2 class="panel-title">Debt Payoff Plans (${debtSummary.count})</h2>
+                   <p class="panel-desc">Total remaining: <strong class="num">${fmt(debtSummary.totalRemainingCents)}</strong> of ${fmt(debtSummary.totalOriginalCents)} (${debtSummary.overallProgressPct}% paid off). Each Mark Paid deducts from your balance and retires at $0.00.</p>
+                 </div>
+               </div>
+               <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:12px;">
+                 ${debtSummary.debts
+                   .map(
+                     (d) => `
+                       <div style="border:1px solid var(--border);border-radius:var(--radius-md);padding:14px;display:flex;flex-direction:column;gap:8px;">
+                         <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px;">
+                           <div>
+                             <strong>${escapeHtml(d.name)}</strong>
+                             <div style="font-size:12px;color:var(--text-secondary);">
+                               ${escapeHtml(d.frequencyLabel)} · ${fmt(d.amountCents)}/pmt${d.aprBps > 0 ? ` · ${(d.aprBps / 100).toFixed(2)}% APR` : ''}
+                             </div>
+                           </div>
+                           <span class="badge badge-accent num">${d.progressPct}%</span>
+                         </div>
+                         <div class="split-bar" style="height:8px;margin:2px 0;">
+                           <div class="split-seg-needs" style="width:${d.progressPct}%"></div>
+                         </div>
+                         <div style="display:flex;justify-content:space-between;font-size:12.5px;color:var(--text-secondary);">
+                           <span>Remaining: <strong class="num" style="color:var(--text-primary);">${fmt(d.remainingCents)}</strong></span>
+                           <span>${d.paymentsRemaining !== null ? `${d.paymentsRemaining} pmts left` : ''}${d.estimatedPayoffDate ? ` · ${escapeHtml(formatShortDate(d.estimatedPayoffDate))}` : ''}</span>
+                         </div>
+                       </div>`
+                   )
+                   .join('')}
+               </div>
+             </section>`
+          : ''
+      }
 
       <section class="panel">
         <div class="toolbar-row" style="margin-bottom:14px;">
@@ -1408,7 +1483,7 @@
 
         ${
           filtered.length === 0
-            ? `<div class="empty-state">No costs match this filter. Click "+ Add Cost" to add a one-time or recurring expense.</div>`
+            ? `<div class="empty-state">No costs match this filter. Click "+ Add Cost" to add a one-time, recurring, or debt payoff expense.</div>`
             : `<div class="table-wrap">
                  <table class="data-table">
                    <thead>
@@ -1429,6 +1504,7 @@
                            <tr style="${c.paid ? 'opacity:0.6;' : ''}">
                              <td>
                                <strong>${escapeHtml(c.name)}</strong>
+                               ${c.isDebt ? `<span class="badge badge-info num">Debt · ${fmt(c.debtRemainingCents)} left</span>` : ''}
                                ${c.is_essential ? '' : '<span class="badge badge-warning">Flexible</span>'}
                                ${c.paid ? '<span class="badge badge-accent">Paid</span>' : ''}
                              </td>
@@ -1453,6 +1529,7 @@
     `;
 
     document.getElementById('btn-costs-add').onclick = () => openCostModal(null);
+    document.getElementById('btn-costs-add-debt').onclick = () => openCostModal(null, { initialType: 'debt' });
     container.querySelectorAll('[data-cost-filter]').forEach((btn) => {
       btn.onclick = () => {
         appState.costFilter = btn.dataset.costFilter;
@@ -1475,7 +1552,11 @@
           const res = await api.markCostPaid(btn.dataset.payCost, st.today);
           appState.serverState = res.state;
           render();
-          showToast(`Marked "${res.cost.name}" paid.`);
+          if (res.cost.is_debt === 1 && res.cost.debt_balance_cents === 0) {
+            showToast(`"${res.cost.name}" is completely paid off and retired!`);
+          } else {
+            showToast(`Marked "${res.cost.name}" paid.`);
+          }
         } catch (err) {
           showToast(err.message, true);
         }
@@ -1501,14 +1582,30 @@
     });
   }
 
-  function openCostModal(existingCost) {
+  function addMonthsISOClient(iso, months) {
+    const [y, m, d] = (iso || '2026-01-01').split('-').map(Number);
+    const total = y * 12 + (m - 1) + months;
+    const ny = Math.floor(total / 12);
+    const nm = (total % 12 + 12) % 12 + 1;
+    const maxDay = new Date(Date.UTC(ny, nm, 0)).getUTCDate();
+    return `${String(ny).padStart(4, '0')}-${String(nm).padStart(2, '0')}-${String(Math.min(d, maxDay)).padStart(2, '0')}`;
+  }
+
+  function openCostModal(existingCost, options = {}) {
     const st = appState.serverState;
     const isEdit = Boolean(existingCost);
+    const defaultTarget = addMonthsISOClient(st.today, 6);
+    const initialMode = existingCost
+      ? existingCost.is_debt === 1
+        ? 'debt'
+        : existingCost.cost_type
+      : options.initialType || 'recurring';
+
     const initial = existingCost
       ? {
           name: existingCost.name,
           amount: centsToDecimalString(existingCost.amount_cents),
-          cost_type: existingCost.cost_type,
+          cost_type: initialMode,
           frequency: existingCost.frequency,
           interval_count: existingCost.interval_count || 1,
           interval_unit: existingCost.interval_unit || 'months',
@@ -1516,42 +1613,75 @@
           end_date: existingCost.end_date || '',
           category: existingCost.category || 'General',
           is_essential: existingCost.is_essential !== 0,
-          notes: existingCost.notes || ''
+          notes: existingCost.notes || '',
+          debt_balance:
+            existingCost.debt_balance_cents != null
+              ? centsToDecimalString(existingCost.debt_balance_cents)
+              : '',
+          debt_apr: existingCost.debt_apr_bps ? (existingCost.debt_apr_bps / 100).toFixed(2) : '0',
+          debt_target_date: existingCost.debt_target_date || defaultTarget
         }
       : {
           name: '',
           amount: '',
-          cost_type: 'recurring',
+          cost_type: initialMode,
           frequency: 'monthly',
           interval_count: 1,
           interval_unit: 'months',
           due_date: st.today,
           end_date: '',
-          category: 'General',
+          category: initialMode === 'debt' ? 'Debt' : 'General',
           is_essential: true,
-          notes: ''
+          notes: '',
+          debt_balance: '',
+          debt_apr: '0',
+          debt_target_date: defaultTarget
         };
 
     openModal(
-      isEdit ? `Edit Cost — ${existingCost.name}` : 'Add One-Time or Recurring Cost',
+      isEdit ? `Edit Cost — ${existingCost.name}` : 'Add Cost or Debt Payoff Plan',
       `
         <form id="modal-cost-form" style="display:flex;flex-direction:column;gap:14px;">
           <div class="segmented" role="group" aria-label="Cost type">
             <button type="button" id="modal-type-once" class="segmented-btn ${initial.cost_type === 'once' ? 'is-selected' : ''}">One-Time Cost</button>
             <button type="button" id="modal-type-recurring" class="segmented-btn ${initial.cost_type === 'recurring' ? 'is-selected' : ''}">Recurring Cost</button>
+            <button type="button" id="modal-type-debt" class="segmented-btn ${initial.cost_type === 'debt' ? 'is-selected' : ''}">Debt Payoff</button>
           </div>
 
           <div class="form-grid-2">
             <div class="field">
               <label for="modal-cost-name">Cost Name</label>
-              <input id="modal-cost-name" class="input" type="text" value="${escapeHtml(initial.name)}" required />
+              <input id="modal-cost-name" class="input" type="text" placeholder="${initial.cost_type === 'debt' ? 'e.g. Credit Card Payoff' : ''}" value="${escapeHtml(initial.name)}" required />
             </div>
             <div class="field">
-              <label for="modal-cost-amount">Amount</label>
+              <label for="modal-cost-amount" id="modal-amount-label">${initial.cost_type === 'debt' ? 'Calculated Payment' : 'Amount'}</label>
               <div class="input-money-wrap">
                 <span class="input-money-prefix">$</span>
-                <input id="modal-cost-amount" class="input num" type="text" inputmode="decimal" value="${escapeHtml(initial.amount)}" required />
+                <input id="modal-cost-amount" class="input num" type="text" inputmode="decimal" value="${escapeHtml(initial.amount)}" ${initial.cost_type === 'debt' ? 'readonly style="background:var(--surface-subtle);"' : ''} required />
               </div>
+            </div>
+          </div>
+
+          <div id="modal-debt-wrap" ${initial.cost_type === 'debt' ? '' : 'hidden'} style="display:flex;flex-direction:column;gap:12px;padding:12px;border:1px solid var(--border);border-radius:var(--radius-md);background:var(--surface-subtle);">
+            <div class="form-grid-3">
+              <div class="field">
+                <label for="modal-debt-balance">Total Balance Owed</label>
+                <div class="input-money-wrap">
+                  <span class="input-money-prefix">$</span>
+                  <input id="modal-debt-balance" class="input num" type="text" inputmode="decimal" placeholder="1300.00" value="${escapeHtml(initial.debt_balance)}" />
+                </div>
+              </div>
+              <div class="field">
+                <label for="modal-debt-apr">APR % (Optional)</label>
+                <input id="modal-debt-apr" class="input num" type="number" step="0.01" min="0" max="100" value="${escapeHtml(initial.debt_apr)}" />
+              </div>
+              <div class="field">
+                <label for="modal-debt-target-date">Target Payoff Date</label>
+                <input id="modal-debt-target-date" class="input" type="date" value="${escapeHtml(initial.debt_target_date)}" />
+              </div>
+            </div>
+            <div id="modal-debt-preview" style="font-size:12.5px;color:var(--text-secondary);">
+              Enter your balance owed and target payoff date to calculate each payment automatically.
             </div>
           </div>
 
@@ -1575,7 +1705,7 @@
 
           <div class="form-grid-2">
             <div class="field">
-              <label for="modal-cost-date">Due / Scheduled Date</label>
+              <label for="modal-cost-date" id="modal-date-label">${initial.cost_type === 'debt' ? 'First Payment Date' : 'Due / Scheduled Date'}</label>
               <input id="modal-cost-date" class="input" type="date" value="${escapeHtml(initial.due_date)}" required />
             </div>
             <div class="field" id="modal-freq-wrap" ${initial.cost_type === 'once' ? 'hidden' : ''}>
@@ -1588,7 +1718,7 @@
             </div>
           </div>
 
-          <div class="form-grid-3" id="modal-custom-wrap" ${initial.cost_type === 'recurring' && initial.frequency === 'custom' ? '' : 'hidden'}>
+          <div class="form-grid-3" id="modal-custom-wrap" ${initial.cost_type !== 'once' && initial.frequency === 'custom' ? '' : 'hidden'}>
             <div class="field">
               <label for="modal-interval-count">Every</label>
               <input id="modal-interval-count" class="input num" type="number" min="1" max="365" value="${initial.interval_count}" />
@@ -1601,7 +1731,7 @@
                 <option value="months" ${initial.interval_unit === 'months' ? 'selected' : ''}>Months</option>
               </select>
             </div>
-            <div class="field">
+            <div class="field" id="modal-end-date-wrap" ${initial.cost_type === 'debt' ? 'hidden' : ''}>
               <label for="modal-cost-end-date">End Date (Optional)</label>
               <input id="modal-cost-end-date" class="input" type="date" value="${escapeHtml(initial.end_date)}" />
             </div>
@@ -1622,15 +1752,77 @@
         let costType = initial.cost_type;
         const onceBtn = root.querySelector('#modal-type-once');
         const recBtn = root.querySelector('#modal-type-recurring');
+        const debtBtn = root.querySelector('#modal-type-debt');
         const freqWrap = root.querySelector('#modal-freq-wrap');
         const freqSelect = root.querySelector('#modal-cost-frequency');
         const customWrap = root.querySelector('#modal-custom-wrap');
+        const debtWrap = root.querySelector('#modal-debt-wrap');
+        const endDateWrap = root.querySelector('#modal-end-date-wrap');
+        const amountEl = root.querySelector('#modal-cost-amount');
+        const amountLabel = root.querySelector('#modal-amount-label');
+        const dateLabel = root.querySelector('#modal-date-label');
+        const catSelect = root.querySelector('#modal-cost-category');
+        const debtBalEl = root.querySelector('#modal-debt-balance');
+        const debtAprEl = root.querySelector('#modal-debt-apr');
+        const debtTargetEl = root.querySelector('#modal-debt-target-date');
+        const debtPreviewEl = root.querySelector('#modal-debt-preview');
+        const dateEl = root.querySelector('#modal-cost-date');
+        const countEl = root.querySelector('#modal-interval-count');
+        const unitEl = root.querySelector('#modal-interval-unit');
+
+        let previewReqSeq = 0;
+
+        const recalcDebtPlan = async () => {
+          if (costType !== 'debt') return;
+          const balCents = parseMoneyInputToCents(debtBalEl.value);
+          const targetDate = debtTargetEl.value;
+          const firstDate = dateEl.value;
+          if (!balCents || balCents <= 0 || !targetDate || !firstDate) {
+            debtPreviewEl.textContent = 'Enter balance owed, first payment date, and target payoff date.';
+            return;
+          }
+          if (targetDate < firstDate) {
+            debtPreviewEl.innerHTML = '<span style="color:var(--danger);">Target payoff date must be on or after the first payment date.</span>';
+            return;
+          }
+          const reqId = ++previewReqSeq;
+          try {
+            const res = await api.previewDebtPlan({
+              balance_cents: balCents,
+              apr: debtAprEl.value || '0',
+              frequency: freqSelect.value,
+              interval_count: Number(countEl.value) || 1,
+              interval_unit: unitEl.value,
+              first_payment_date: firstDate,
+              target_date: targetDate
+            });
+            if (reqId !== previewReqSeq) return;
+            const p = res.plan;
+            amountEl.value = centsToDecimalString(p.paymentCents);
+            debtPreviewEl.innerHTML = `<strong class="num" style="color:var(--accent);">${p.paymentCount} payment${p.paymentCount === 1 ? '' : 's'}</strong> of <strong class="num">${fmt(p.paymentCents)}</strong> · Total interest: <strong class="num">${fmt(p.totalInterestCents)}</strong> · Paid off by <strong>${escapeHtml(formatShortDate(p.payoffDate))}</strong>`;
+          } catch (err) {
+            if (reqId !== previewReqSeq) return;
+            debtPreviewEl.innerHTML = `<span style="color:var(--danger);">${escapeHtml(err.message)}</span>`;
+          }
+        };
 
         const syncVisibility = () => {
+          const isDebt = costType === 'debt';
           onceBtn.classList.toggle('is-selected', costType === 'once');
           recBtn.classList.toggle('is-selected', costType === 'recurring');
+          debtBtn.classList.toggle('is-selected', isDebt);
           freqWrap.hidden = costType === 'once';
           customWrap.hidden = costType === 'once' || freqSelect.value !== 'custom';
+          debtWrap.hidden = !isDebt;
+          debtWrap.style.display = isDebt ? 'flex' : 'none';
+          if (endDateWrap) endDateWrap.hidden = isDebt;
+          amountEl.readOnly = isDebt;
+          amountEl.style.background = isDebt ? 'var(--surface-subtle)' : '';
+          amountLabel.textContent = isDebt ? 'Calculated Payment' : 'Amount';
+          dateLabel.textContent = isDebt ? 'First Payment Date' : 'Due / Scheduled Date';
+          if (isDebt) {
+            recalcDebtPlan();
+          }
         };
 
         onceBtn.onclick = () => {
@@ -1642,27 +1834,63 @@
           if (freqSelect.value === 'once') freqSelect.value = 'monthly';
           syncVisibility();
         };
+        debtBtn.onclick = () => {
+          costType = 'debt';
+          if (freqSelect.value === 'once') freqSelect.value = 'monthly';
+          if (catSelect.value === 'General') catSelect.value = 'Debt';
+          syncVisibility();
+        };
+
         freqSelect.onchange = syncVisibility;
+        [debtBalEl, debtAprEl, debtTargetEl, dateEl, countEl, unitEl].forEach((el) => {
+          if (el) el.addEventListener('input', recalcDebtPlan);
+        });
+        syncVisibility();
+
         root.querySelector('#btn-modal-cost-cancel').onclick = closeModal;
 
         root.querySelector('#modal-cost-form').onsubmit = async (e) => {
           e.preventDefault();
           try {
-            const amount_cents = parseMoneyInputToCents(root.querySelector('#modal-cost-amount').value);
-            if (!amount_cents || amount_cents <= 0) throw new Error('Enter a valid amount > $0.00');
+            const isDebt = costType === 'debt';
+            const amount_cents = parseMoneyInputToCents(amountEl.value);
+            if (!isDebt && (!amount_cents || amount_cents <= 0)) {
+              throw new Error('Enter a valid amount > $0.00');
+            }
             const payload = {
               name: root.querySelector('#modal-cost-name').value,
-              amount_cents,
-              cost_type: costType,
+              cost_type: costType === 'once' ? 'once' : 'recurring',
               frequency: costType === 'once' ? 'once' : freqSelect.value,
-              interval_count: Number(root.querySelector('#modal-interval-count').value) || 1,
-              interval_unit: root.querySelector('#modal-interval-unit').value,
-              due_date: root.querySelector('#modal-cost-date').value,
-              end_date: root.querySelector('#modal-cost-end-date').value || null,
-              category: root.querySelector('#modal-cost-category').value,
+              interval_count: Number(countEl.value) || 1,
+              interval_unit: unitEl.value,
+              due_date: dateEl.value,
+              end_date: isDebt ? null : root.querySelector('#modal-cost-end-date').value || null,
+              category: catSelect.value,
               is_essential: root.querySelector('#modal-cost-essential').value === '1' ? 1 : 0,
               notes: root.querySelector('#modal-cost-notes').value
             };
+            if (amount_cents && amount_cents > 0) {
+              payload.amount_cents = amount_cents;
+            }
+            if (isDebt) {
+              const balCents = parseMoneyInputToCents(debtBalEl.value);
+              if (!balCents || balCents <= 0) {
+                throw new Error('Enter a valid total balance owed > $0.00');
+              }
+              if (!debtTargetEl.value) {
+                throw new Error('Target payoff date is required');
+              }
+              payload.is_debt = 1;
+              payload.debt_balance_cents = balCents;
+              if (!isEdit || existingCost.is_debt !== 1) {
+                payload.debt_original_cents = balCents;
+              }
+              payload.debt_apr = debtAprEl.value || '0';
+              payload.debt_target_date = debtTargetEl.value;
+            } else {
+              payload.is_debt = 0;
+            }
+
             const res = isEdit
               ? await api.updateCost(existingCost.id, payload)
               : await api.createCost(payload);

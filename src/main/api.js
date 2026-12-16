@@ -4,6 +4,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { parseMoneyToCents, tryParseMoneyToCents } = require('../core/money');
 const { todayISO } = require('../core/frequencies');
+const { computeDebtPayoffPlan } = require('../core/debt');
 const { buildFinancialSnapshot } = require('../core/forecast');
 const { parseImportPreview } = require('../core/importers');
 
@@ -153,11 +154,49 @@ function createApiHandler(db, { samplesDir }) {
         }
       }
 
+      // Debt Payoff Plan Preview
+      if (method === 'POST' && pathname === '/api/debts/preview') {
+        const body = await readJSONBody(req);
+        const balanceCents = parseAmountField(body.balance_cents ?? body.debt_balance_cents, body.balance ?? body.debt_balance);
+        let aprBps = 0;
+        if (body.apr_bps !== undefined && body.apr_bps !== null && body.apr_bps !== '') {
+          aprBps = Math.max(0, Number.parseInt(body.apr_bps, 10) || 0);
+        } else if (body.apr !== undefined && body.apr !== null && String(body.apr).trim() !== '') {
+          const pct = Number.parseFloat(String(body.apr).replace(/%/g, '').trim());
+          if (!Number.isFinite(pct) || pct < 0) throw new Error('Invalid APR percentage');
+          aprBps = Math.round(pct * 100);
+        }
+        const plan = computeDebtPayoffPlan({
+          balanceCents,
+          aprBps,
+          frequency: body.frequency || 'monthly',
+          intervalCount: Number(body.interval_count) || 1,
+          intervalUnit: body.interval_unit || 'months',
+          firstPaymentDate: body.first_payment_date || body.due_date || todayISO(),
+          targetDate: body.target_date || body.debt_target_date
+        });
+        return sendJSON(res, 200, { plan });
+      }
+
       // Costs CRUD + Mark Paid
       if (method === 'POST' && pathname === '/api/costs') {
         const body = await readJSONBody(req);
-        const amount_cents = parseAmountField(body.amount_cents, body.amount);
-        const cost = db.createCost({ ...body, amount_cents });
+        const patch = { ...body };
+        if (body.amount_cents !== undefined || (body.amount !== undefined && String(body.amount).trim() !== '')) {
+          patch.amount_cents = parseAmountField(body.amount_cents, body.amount);
+        }
+        if (body.debt_balance_cents !== undefined || (body.debt_balance !== undefined && String(body.debt_balance).trim() !== '')) {
+          patch.debt_balance_cents = parseAmountField(body.debt_balance_cents, body.debt_balance);
+        }
+        if (body.debt_original_cents !== undefined || (body.debt_original !== undefined && String(body.debt_original).trim() !== '')) {
+          patch.debt_original_cents = parseAmountField(body.debt_original_cents, body.debt_original);
+        }
+        if (body.debt_apr_bps === undefined && body.debt_apr !== undefined && String(body.debt_apr).trim() !== '') {
+          const pct = Number.parseFloat(String(body.debt_apr).replace(/%/g, '').trim());
+          if (!Number.isFinite(pct) || pct < 0) throw new Error('Invalid APR percentage');
+          patch.debt_apr_bps = Math.round(pct * 100);
+        }
+        const cost = db.createCost(patch);
         return sendJSON(res, 201, { cost, state: db.getFullState() });
       }
 
@@ -174,8 +213,19 @@ function createApiHandler(db, { samplesDir }) {
         if (method === 'PUT') {
           const body = await readJSONBody(req);
           const patch = { ...body };
-          if (body.amount_cents !== undefined || body.amount !== undefined) {
+          if (body.amount_cents !== undefined || (body.amount !== undefined && String(body.amount).trim() !== '')) {
             patch.amount_cents = parseAmountField(body.amount_cents, body.amount);
+          }
+          if (body.debt_balance_cents !== undefined || (body.debt_balance !== undefined && String(body.debt_balance).trim() !== '')) {
+            patch.debt_balance_cents = parseAmountField(body.debt_balance_cents, body.debt_balance);
+          }
+          if (body.debt_original_cents !== undefined || (body.debt_original !== undefined && String(body.debt_original).trim() !== '')) {
+            patch.debt_original_cents = parseAmountField(body.debt_original_cents, body.debt_original);
+          }
+          if (body.debt_apr_bps === undefined && body.debt_apr !== undefined && String(body.debt_apr).trim() !== '') {
+            const pct = Number.parseFloat(String(body.debt_apr).replace(/%/g, '').trim());
+            if (!Number.isFinite(pct) || pct < 0) throw new Error('Invalid APR percentage');
+            patch.debt_apr_bps = Math.round(pct * 100);
           }
           const cost = db.updateCost(id, patch);
           return sendJSON(res, 200, { cost, state: db.getFullState() });
