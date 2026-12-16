@@ -43,9 +43,13 @@ jobs:
       - name: Smoke-test packaged Linux binary (Electron + SQLite)
         run: |
           SMOKE_FILE="${RUNNER_TEMP}/cadence-smoke-linux.json"
-          BIN_PATH="$(find ./dist/linux-unpacked -maxdepth 1 -type f -executable | head -n 1)"
+          BIN_PATH="./dist/linux-unpacked/cadence-finance"
+          if [ ! -x "${BIN_PATH}" ]; then
+            ls -la ./dist/linux-unpacked
+            exit 1
+          fi
           echo "Testing binary: ${BIN_PATH}"
-          xvfb-run -a "${BIN_PATH}" --no-sandbox "--smoke-test-out=${SMOKE_FILE}"
+          xvfb-run -a "${BIN_PATH}" --no-sandbox --disable-gpu "--smoke-test-out=${SMOKE_FILE}"
           cat "${SMOKE_FILE}"
           node -e 'const fs=require("fs"); const r=JSON.parse(fs.readFileSync(process.argv[1],"utf8")); if(!r.ok) process.exit(1); console.log("Verified packaged Linux app:", r.electron, r.node, r.title);' "${SMOKE_FILE}"
 
